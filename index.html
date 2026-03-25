@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Featherlite — Customer Ledger Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+:root {
+    --bg-page:    #080e17;
+    --bg-card:    #0d1929;
+    --bg-card2:   #0a1520;
+    --bg-section: #0c1822;
+    --border:     #152a3e;
+    --border2:    #1a3652;
+    --text-primary:   #d6e8f7;
+    --text-secondary: #6a94b8;
+    --text-muted:     #3a6080;
+    --blue:   #1e90ff;
+    --cyan:   #00d4e8;
+    --green:  #00c875;
+    --orange: #ff8c00;
+    --red:    #ff3d5a;
+    --teal:   #00b4a2;
+    --amber:  #ffbf00;
+    --lime:   #7ec850;
+    --purple: #9b59b6;
+    --indigo: #5c6bc0;
+}
+*{ box-sizing:border-box; margin:0; padding:0; }
+body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: var(--bg-page);
+    color: var(--text-primary);
+    padding: 24px;
+    min-height: 100vh;
+    background-image:
+        radial-gradient(ellipse 80% 50% at 10% 0%, rgba(30,144,255,0.05) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 40% at 90% 100%, rgba(0,200,117,0.04) 0%, transparent 60%);
+}
+/* ── Header ── */
+.header { display:flex; align-items:flex-start; justify-content:space-between; margin-bottom:20px; gap:16px; }
+.header-left h2 { font-size:19px; font-weight:700; color:var(--text-primary); }
+.header-left .subtitle { font-size:11px; color:var(--text-muted); margin-top:4px; }
+.badge { display:inline-block; background:rgba(30,144,255,0.15); color:#64b5f6; font-size:10px; font-weight:600; padding:3px 10px; border-radius:20px; margin-left:8px; border:1px solid rgba(30,144,255,0.3); }
+.clock-box { background:var(--bg-card); border:1px solid var(--border); border-radius:10px; padding:10px 18px; text-align:right; flex-shrink:0; }
+.clock-time { font-size:20px; font-weight:700; color:var(--amber); font-family:monospace; letter-spacing:2px; }
+.clock-date { font-size:10px; color:var(--text-muted); margin-top:3px; }
+/* ── Status ── */
+.status { display:flex; align-items:center; gap:10px; font-size:12px; color:var(--text-secondary); margin-bottom:6px; background:var(--bg-card2); padding:10px 16px; border-radius:10px; border:1px solid var(--border); }
+.dot { width:8px; height:8px; border-radius:50%; background:var(--amber); animation:pulse .7s infinite; flex-shrink:0; }
+.dot.ok  { background:var(--green); animation:pulse 2.5s infinite; }
+.dot.err { background:var(--red);   animation:none; }
+@keyframes pulse{ 0%,100%{opacity:1;}50%{opacity:.3;} }
+.refresh-btn { margin-left:auto; background:rgba(30,144,255,0.15); color:#64b5f6; border:1px solid rgba(30,144,255,0.3); border-radius:7px; padding:6px 14px; font-size:11px; font-family:inherit; cursor:pointer; font-weight:600; }
+.refresh-btn:hover{ background:rgba(30,144,255,0.25); }
+.progress-bar { width:100%; height:2px; background:var(--border); border-radius:2px; margin-bottom:20px; overflow:hidden; }
+.progress-fill { height:2px; background:linear-gradient(90deg,var(--blue),var(--cyan)); border-radius:2px; transition:width .4s ease; }
+/* ── Filters ── */
+.filter-box { background:var(--bg-section); border-radius:12px; border:1px solid var(--border); padding:16px 20px; margin-bottom:20px; }
+.filter-box h3 { font-size:11px; font-weight:700; margin-bottom:12px; color:var(--text-secondary); text-transform:uppercase; letter-spacing:.6px; }
+.filter-row { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; }
+.filter-group { display:flex; flex-direction:column; gap:4px; }
+.filter-group label { font-size:9px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.5px; font-weight:700; }
+.filter-group select,
+.filter-group input { background:var(--bg-card2); color:var(--text-primary); border:1px solid var(--border2); border-radius:7px; padding:7px 10px; font-size:12px; font-family:inherit; min-width:145px; }
+.filter-group select:focus, .filter-group input:focus { outline:none; border-color:var(--blue); }
+.apply-btn { background:var(--blue); color:white; border:none; border-radius:7px; padding:8px 18px; font-size:12px; font-family:inherit; cursor:pointer; font-weight:600; height:34px; }
+.apply-btn:hover{ background:#1a7de0; }
+.reset-btn { background:transparent; color:var(--text-muted); border:1px solid var(--border); border-radius:7px; padding:8px 14px; font-size:12px; font-family:inherit; cursor:pointer; height:34px; }
+.reset-btn:hover{ background:var(--bg-card); color:var(--text-secondary); }
+.filter-info { font-size:10px; color:var(--text-muted); margin-top:10px; }
+/* ── KPI Cards ── */
+.dashboard { display:grid; grid-template-columns:repeat(5,1fr); gap:12px; margin-bottom:20px; }
+@media(max-width:1300px){ .dashboard{ grid-template-columns:repeat(4,1fr); } }
+@media(max-width:900px){  .dashboard{ grid-template-columns:repeat(3,1fr); } }
+@media(max-width:600px){  .dashboard{ grid-template-columns:repeat(2,1fr); } }
+.card { background:var(--bg-card); padding:15px 16px; border-radius:12px; border:1px solid var(--border); border-top:2px solid var(--blue); text-align:center; transition:transform .2s,box-shadow .2s; }
+.card:hover{ transform:translateY(-2px); box-shadow:0 6px 20px rgba(30,144,255,0.1); }
+.card.clickable { cursor:pointer; }
+.card.clickable:hover { box-shadow:0 6px 22px rgba(30,144,255,0.2); }
+.card.c-green  { border-top-color:var(--green);  }
+.card.c-red    { border-top-color:var(--red);    }
+.card.c-cyan   { border-top-color:var(--cyan);   }
+.card.c-orange { border-top-color:var(--orange); }
+.card.c-teal   { border-top-color:var(--teal);   }
+.card.c-amber  { border-top-color:var(--amber);  }
+.card.c-lime   { border-top-color:var(--lime);   }
+.card.c-purple { border-top-color:var(--purple); }
+.card.c-indigo { border-top-color:var(--indigo); }
+.card h3 { font-size:10px; color:var(--text-muted); font-weight:600; letter-spacing:.4px; text-transform:uppercase; }
+.card h1 { margin-top:8px; font-size:22px; font-weight:700; color:var(--blue); line-height:1.1; }
+.card.c-green  h1 { color:var(--green);  }
+.card.c-red    h1 { color:var(--red);    }
+.card.c-cyan   h1 { color:var(--cyan);   }
+.card.c-orange h1 { color:var(--orange); }
+.card.c-teal   h1 { color:var(--teal);   }
+.card.c-amber  h1 { color:var(--amber);  }
+.card.c-lime   h1 { color:var(--lime);   }
+.card.c-purple h1 { color:var(--purple); }
+.card.c-indigo h1 { color:var(--indigo); }
+.card small { font-size:9px; color:var(--text-muted); display:block; margin-top:4px; line-height:1.4; }
+.card .click-hint-card { font-size:9px; color:var(--blue); margin-top:6px; }
+/* ── Sections ── */
+.section { background:var(--bg-section); border-radius:12px; border:1px solid var(--border); padding:18px 20px; margin-bottom:16px; }
+.section h3 { font-size:13px; font-weight:600; color:var(--text-primary); margin-bottom:4px; }
+.section p  { font-size:10px; color:var(--text-muted); margin-bottom:14px; }
+.row2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:16px; }
+@media(max-width:900px){ .row2{ grid-template-columns:1fr; } }
+/* ── Tables ── */
+table { width:100%; border-collapse:collapse; font-size:12px; }
+thead th { text-align:left; padding:8px 10px; background:rgba(0,0,0,0.3); color:var(--text-muted); font-size:9px; text-transform:uppercase; letter-spacing:.5px; border-bottom:1px solid var(--border); font-weight:600; }
+tbody tr { border-bottom:1px solid rgba(21,42,62,0.6); transition:background .15s; }
+tbody tr:hover{ background:rgba(30,144,255,0.04); }
+tbody td { padding:8px 10px; color:var(--text-primary); }
+.num { text-align:right; font-family:monospace; }
+.rank { color:var(--text-muted); font-size:10px; }
+.tag     { display:inline-block; padding:2px 7px; border-radius:4px; font-size:9px; font-weight:600; background:rgba(30,144,255,0.12); color:#64b5f6; border:1px solid rgba(30,144,255,0.25); }
+.tag-inv { background:rgba(0,200,117,0.12); color:#66bb6a; border-color:rgba(0,200,117,0.3); }
+.tag-pay { background:rgba(255,140,0,0.12); color:#ffb74d; border-color:rgba(255,140,0,0.3); }
+.tag-cm  { background:rgba(155,89,182,0.12); color:#ce93d8; border-color:rgba(155,89,182,0.3); }
+.tag-open{ background:rgba(255,61,90,0.12); color:#ef9a9a; border-color:rgba(255,61,90,0.3); }
+.tag-cls { background:rgba(0,200,117,0.12); color:#81c784; border-color:rgba(0,200,117,0.3); }
+.red-text    { color:var(--red);    font-weight:600; }
+.green-text  { color:var(--green);  font-weight:600; }
+.orange-text { color:var(--orange); font-weight:600; }
+.mono { font-family:monospace; font-size:10px; color:var(--text-muted); }
+/* ── Ageing ── */
+.age-row { display:flex; align-items:center; gap:10px; margin-bottom:8px; padding:8px 12px; border-radius:8px; cursor:pointer; transition:background .15s; border:1px solid transparent; }
+.age-row:hover{ background:var(--bg-card2); border-color:var(--border); }
+.age-row.active{ background:var(--bg-card); border-color:var(--border2); }
+.age-lbl { width:100px; font-size:11px; color:var(--text-secondary); flex-shrink:0; font-weight:600; }
+.age-bg  { flex:1; background:rgba(0,0,0,0.4); border-radius:4px; height:8px; overflow:hidden; }
+.age-fill{ height:8px; border-radius:4px; transition:width 1.2s ease; }
+.age-pct { width:34px; text-align:right; font-size:11px; font-weight:700; font-family:monospace; }
+.age-val { min-width:90px; text-align:right; font-size:11px; color:var(--text-secondary); font-family:monospace; }
+.age-cnt { min-width:55px; text-align:right; font-size:10px; color:var(--text-muted); }
+.age-arrow{ font-size:10px; color:var(--blue); width:12px; }
+.age-detail { display:none; margin:0 0 10px; border:1px solid var(--border); border-radius:8px; overflow:hidden; }
+.age-detail.show{ display:block; }
+.age-detail-header { padding:9px 14px; font-size:11px; font-weight:600; }
+.click-hint { font-size:10px; color:var(--blue); margin-bottom:10px; }
+/* ── Pagination ── */
+.pagination { display:flex; align-items:center; justify-content:center; gap:5px; margin-top:16px; flex-wrap:wrap; }
+.pg-btn { background:var(--bg-card2); color:var(--text-muted); border:1px solid var(--border); border-radius:6px; padding:5px 10px; font-size:11px; cursor:pointer; font-family:monospace; min-width:34px; text-align:center; }
+.pg-btn:hover{ background:var(--bg-card); color:var(--text-primary); }
+.pg-btn.active{ background:var(--blue); color:white; border-color:var(--blue); }
+.pg-btn.disabled{ opacity:.3; cursor:not-allowed; }
+.pg-info { font-size:10px; color:var(--text-muted); text-align:center; margin-top:8px; }
+.error{ color:var(--red); margin-top:10px; font-size:12px; }
+
+/* ══════════════════════════════════════
+   CUSTOMER DETAIL MODAL
+══════════════════════════════════════ */
+.modal-overlay {
+    display:none; position:fixed; inset:0; z-index:1000;
+    background:rgba(4,8,16,0.93); backdrop-filter:blur(4px);
+    overflow-y:auto; padding:28px 16px;
+}
+.modal-overlay.open { display:block; }
+.modal-box {
+    background:var(--bg-card); border:1px solid var(--border2);
+    border-radius:14px; max-width:1150px; margin:0 auto;
+    box-shadow:0 24px 60px rgba(0,0,0,0.6); overflow:hidden;
+}
+.modal-header {
+    display:flex; align-items:center; justify-content:space-between;
+    padding:16px 24px; border-bottom:1px solid var(--border);
+    background:var(--bg-card2);
+}
+.modal-header-left { display:flex; align-items:center; gap:10px; }
+.modal-header h2 { font-size:15px; font-weight:700; color:var(--text-primary); }
+.badge-new    { display:inline-block; padding:3px 12px; border-radius:20px; font-size:11px; font-weight:600; background:rgba(126,200,80,0.15); color:var(--lime); border:1px solid rgba(126,200,80,0.35); }
+.badge-repeat { display:inline-block; padding:3px 12px; border-radius:20px; font-size:11px; font-weight:600; background:rgba(92,107,192,0.15); color:#8fa0e0; border:1px solid rgba(92,107,192,0.35); }
+.modal-close { background:rgba(255,61,90,0.12); color:var(--red); border:1px solid rgba(255,61,90,0.3); border-radius:7px; padding:6px 14px; font-size:12px; font-family:inherit; cursor:pointer; font-weight:600; }
+.modal-close:hover{ background:rgba(255,61,90,0.22); }
+.modal-def {
+    padding:10px 24px; background:rgba(0,0,0,0.25);
+    border-bottom:1px solid var(--border);
+    font-size:11px; color:var(--text-muted);
+}
+.modal-def strong { color:var(--text-secondary); }
+.modal-kpi-row { display:flex; gap:12px; padding:16px 24px; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+.modal-kpi { background:var(--bg-section); border:1px solid var(--border); border-radius:10px; padding:12px 18px; flex:1; min-width:120px; text-align:center; }
+.mk-label { font-size:9px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.4px; font-weight:600; }
+.mk-val   { font-size:18px; font-weight:700; margin-top:6px; }
+.modal-toolbar { display:flex; align-items:center; gap:12px; padding:14px 24px; border-bottom:1px solid var(--border); flex-wrap:wrap; }
+.modal-toolbar input { background:var(--bg-card2); color:var(--text-primary); border:1px solid var(--border2); border-radius:7px; padding:7px 12px; font-size:12px; font-family:inherit; width:260px; }
+.modal-toolbar input:focus { outline:none; border-color:var(--blue); }
+.modal-count-lbl { font-size:11px; color:var(--text-muted); margin-left:auto; }
+.modal-body { padding:0 0 20px; }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+    <div class="header-left">
+        <h2>🧾 Featherlite Office Systems — Customer Dashboard <span class="badge">🏢 On-Prem BC</span></h2>
+        <div class="subtitle" id="companySubtitle">FOS24TEST · ODataV4 · CLE + CustomerApi · Loading…</div>
+    </div>
+    <div class="clock-box">
+        <div class="clock-time" id="clockTime">--:--:--</div>
+        <div class="clock-date" id="clockDate">--</div>
+    </div>
+</div>
+
+<div class="status">
+    <div class="dot" id="dot"></div>
+    <span id="statusTxt">Connecting to Business Central…</span>
+    <button class="refresh-btn" onclick="location.reload()">🔄 Refresh</button>
+</div>
+<div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+
+<!-- Filters -->
+<div class="filter-box">
+    <h3>🔍 Filters — applied to all KPIs, charts and tables (except New/Repeat Customers which always use full data)</h3>
+    <div class="filter-row">
+        <div class="filter-group">
+            <label>Customer (search)</label>
+            <input type="text" id="fCust" placeholder="Customer No or Name…" style="min-width:200px">
+        </div>
+        <div class="filter-group">
+            <label>Document Type</label>
+            <select id="fDocType">
+                <option value="">All Types</option>
+                <option value="Invoice">Invoice</option>
+                <option value="Payment">Payment</option>
+                <option value="Credit Memo">Credit Memo</option>
+                <option value="Finance Charge Memo">Finance Charge Memo</option>
+                <option value="Reminder">Reminder</option>
+                <option value="Refund">Refund</option>
+                <option value="__BLANK__">Blank (No Type)</option>
+            </select>
+        </div>
+        <div class="filter-group">
+            <label>Open Status</label>
+            <select id="fOpen">
+                <option value="">All</option>
+                <option value="true">Open Only</option>
+                <option value="false">Closed Only</option>
+            </select>
+        </div>
+        <div class="filter-group">
+            <label>Location</label>
+            <select id="fLoc"><option value="">All Locations</option></select>
+        </div>
+        <div class="filter-group">
+            <label>Posting Group</label>
+            <select id="fGroup"><option value="">All Groups</option></select>
+        </div>
+        <div class="filter-group">
+            <label>From Date</label>
+            <input type="date" id="fFrom">
+        </div>
+        <div class="filter-group">
+            <label>To Date</label>
+            <input type="date" id="fTo">
+        </div>
+        <button class="apply-btn" onclick="applyFilters()">Apply Filters</button>
+        <button class="reset-btn" onclick="resetFilters()">Reset All</button>
+    </div>
+    <div class="filter-info" id="filterInfo">Loading data…</div>
+</div>
+
+<!-- KPI CARDS -->
+<div class="dashboard">
+
+    <div class="card">
+        <h3>Total Customers</h3>
+        <h1 id="kpiCustomers">—</h1>
+        <small>Unique customers in CustomerApi master<br>No filter applied — always full count</small>
+    </div>
+
+    <div class="card c-lime clickable" onclick="openCustomerModal('new')">
+        <h3>New Customers</h3>
+        <h1 id="kpiNewCust">—</h1>
+        <!-- ✅ CHANGED: was "first invoice in current year", now "exactly 1 invoice ever" -->
+        <small>Customers with exactly 1 invoice ever<br>Source: Full CLE all years · No date/UI filter</small>
+        <div class="click-hint-card">👆 Click to view all new customers</div>
+    </div>
+
+    <div class="card c-indigo clickable" onclick="openCustomerModal('repeat')">
+        <h3>Repeat Customers</h3>
+        <h1 id="kpiRepeatCust">—</h1>
+        <!-- ✅ CHANGED: was "invoice in current year + prior year", now "2+ invoices ever" -->
+        <small>Customers with 2 or more invoices ever<br>Source: Full CLE all years · No date/UI filter</small>
+        <div class="click-hint-card">👆 Click to view all repeat customers</div>
+    </div>
+
+    <div class="card c-green">
+        <h3>Total Sales</h3>
+        <h1 id="kpiSales">—</h1>
+        <small>SUM(Sales_LCY) · All DocTypes<br>UI filters applied (date, location, group, etc.)</small>
+    </div>
+
+    <div class="card c-teal">
+        <h3>Total Profit</h3>
+        <h1 id="kpiProfit">—</h1>
+        <small>SUM(Profit_LCY) · All DocTypes<br>UI filters applied</small>
+    </div>
+
+    <div class="card c-red">
+        <h3>Total Receivable (AR)</h3>
+        <h1 id="kpiOutstanding">—</h1>
+        <small>SUM(Remaining_Amt_LCY) · Open=true only<br>UI filters applied</small>
+    </div>
+
+    <div class="card c-amber">
+        <h3>Overdue Amount</h3>
+        <h1 id="kpiOverdue">—</h1>
+        <small>Open=true · DueDate &lt; Today<br>UI filters applied</small>
+    </div>
+
+    <div class="card c-orange">
+        <h3>Total Credit</h3>
+        <h1 id="kpiCredit">—</h1>
+        <small>SUM(Credit_Amount_LCY) · All DocTypes<br>UI filters applied</small>
+    </div>
+
+    <div class="card c-cyan">
+        <h3>Open Entries</h3>
+        <h1 id="kpiOpen">—</h1>
+        <small>COUNT rows where Open=true<br>UI filters applied</small>
+    </div>
+
+
+</div>
+
+<!-- Charts Row 1 -->
+<div class="row2">
+    <div class="section">
+        <h3>📈 Monthly Credit Trend</h3>
+        <p>SUM(Credit_Amount_LCY) grouped by PostingDate month · ₹ Lakhs · UI filters applied</p>
+        <div style="position:relative;height:260px"><canvas id="cMonthly"></canvas></div>
+    </div>
+    <div class="section">
+        <h3>💰 Total Outstanding — Top 10 Customers</h3>
+        <p>SUM(Remaining_Amt_LCY) · Open=true only · UI filters applied</p>
+        <div style="position:relative;height:260px"><canvas id="cTopAR"></canvas></div>
+    </div>
+</div>
+
+<!-- Charts Row 2 -->
+<div class="row2">
+    <div class="section">
+        <h3>🏆 Top 10 Customers — Sales Value</h3>
+        <p>SUM(Sales_LCY) · all DocTypes · UI filters applied</p>
+        <div style="position:relative;height:250px"><canvas id="cTopSales"></canvas></div>
+    </div>
+    <div class="section">
+        <h3>📍 Top Locations — Outstanding</h3>
+        <p>SUM(Remaining_Amt_LCY) · Open=true · by Location_Code · UI filters applied</p>
+        <div style="position:relative;height:250px"><canvas id="cLocAR"></canvas></div>
+    </div>
+</div>
+
+<!-- Ageing -->
+<div class="section">
+    <h3>📅 Receivables Ageing — Open Entries by Due Date</h3>
+    <p>SUM(Remaining_Amt_LCY) · Open=true · bucketed by (Today − DueDate) · UI filters applied · Click to drill down</p>
+    <div class="click-hint">👆 Click a bucket to expand customer list</div>
+    <div id="ageDiv"></div>
+</div>
+
+<!-- Top 20 tables -->
+<div class="row2">
+    <div class="section">
+        <h3>🥇 Top 20 Customers — Maximum Profit</h3>
+        <p>SUM(Profit_LCY) · all DocTypes · sorted descending · UI filters applied</p>
+        <table>
+            <thead><tr>
+                <th>#</th><th>Customer No</th><th>Customer Name</th>
+                <th class="num">Sales (₹)</th><th class="num">Profit (₹)</th><th class="num">Margin %</th>
+            </tr></thead>
+            <tbody id="topProfitBody"><tr><td colspan="6" style="padding:20px;text-align:center;color:var(--text-muted)">Loading…</td></tr></tbody>
+        </table>
+    </div>
+    <div class="section">
+        <h3>⚠️ Top 20 Customers — Remaining Amount</h3>
+        <p>SUM(Remaining_Amt_LCY) · Open=true only · sorted descending · UI filters applied</p>
+        <table>
+            <thead><tr>
+                <th>#</th><th>Customer No</th><th>Customer Name</th>
+                <th class="num">Max Days Overdue</th><th class="num">Outstanding (₹)</th>
+            </tr></thead>
+            <tbody id="topRemBody"><tr><td colspan="5" style="padding:20px;text-align:center;color:var(--text-muted)">Loading…</td></tr></tbody>
+        </table>
+    </div>
+</div>
+
+<!-- Overdue -->
+<div class="section">
+    <h3>🚨 Overdue Customers</h3>
+    <p id="overdueInfo">Open=true · DueDate &lt; Today · sorted by outstanding descending · UI filters applied · 100 per page</p>
+    <table>
+        <thead><tr>
+            <th>#</th><th>Customer No</th><th>Customer Name</th><th>Location</th>
+            <th class="num">Days Overdue</th><th class="num">Outstanding (₹)</th>
+        </tr></thead>
+        <tbody id="overdueBody"><tr><td colspan="6" style="padding:20px;text-align:center;color:var(--text-muted)">Loading…</td></tr></tbody>
+    </table>
+    <div class="pagination" id="overduePagination"></div>
+    <div class="pg-info" id="overduePgInfo"></div>
+</div>
+
+<!-- All Entries -->
+<div class="section">
+    <h3>📋 All Customer Ledger Entries</h3>
+    <p id="cleTableInfo">CLE API · all DocTypes · UI filters applied · 100 per page</p>
+    <div style="overflow-x:auto">
+    <table>
+        <thead><tr>
+            <th>#</th><th>Entry No</th><th>Posting Date</th><th>Doc Type</th>
+            <th>Document No</th><th>Customer No</th><th>Customer Name</th><th>Location</th>
+            <th class="num">Amount LCY</th><th class="num">Remaining LCY</th>
+            <th class="num">Sales LCY</th><th class="num">Profit LCY</th><th>Status</th>
+        </tr></thead>
+        <tbody id="cleBody"><tr><td colspan="13" style="padding:20px;text-align:center;color:var(--text-muted)">Loading…</td></tr></tbody>
+    </table>
+    </div>
+    <div class="pagination" id="clePagination"></div>
+    <div class="pg-info" id="clePgInfo"></div>
+</div>
+<div class="error" id="errorMsg"></div>
+
+<!-- ══════════════════════════════════════
+     MODAL — New / Repeat Customers
+══════════════════════════════════════ -->
+<div class="modal-overlay" id="custModal">
+    <div class="modal-box">
+        <!-- Header -->
+        <div class="modal-header">
+            <div class="modal-header-left">
+                <h2 id="modalTitle">Customers</h2>
+                <span id="modalBadge"></span>
+            </div>
+            <button class="modal-close" onclick="closeModal()">✕ Close</button>
+        </div>
+        <!-- Definition -->
+        <div class="modal-def" id="modalDef"></div>
+        <!-- Summary KPIs -->
+        <div class="modal-kpi-row" id="modalKpiRow"></div>
+        <!-- Search toolbar -->
+        <div class="modal-toolbar">
+            <input type="text" id="modalSearch" placeholder="Search by customer name or number…" oninput="filterModalTable()">
+            <span class="modal-count-lbl" id="modalCountLbl"></span>
+        </div>
+        <!-- Table -->
+        <div class="modal-body">
+        <div style="overflow-x:auto">
+        <table>
+            <thead><tr>
+                <th>#</th>
+                <th>Customer No</th>
+                <th>Customer Name</th>
+                <th>Posting Group</th>
+                <th>Location</th>
+                <th class="num">Total Sales (₹)</th>
+                <th class="num">Total Profit (₹)</th>
+                <th class="num">Margin %</th>
+                <th class="num">Outstanding (₹)</th>
+                <th class="num">Invoice Count</th>
+                <th>Years Active</th>
+                <th>First Invoice</th>
+                <th>Latest Invoice</th>
+            </tr></thead>
+            <tbody id="modalBody"></tbody>
+        </table>
+        </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// ══════════════════════════════════════
+// CONNECTION
+// ══════════════════════════════════════
+const username = "Fosuser";
+const password = "Ind@9867";
+const encoded  = btoa(username + ":" + password);
+const BASE     = "http://103.91.91.181:14958/FOS24TEST/ODataV4/Company('Featherlite%20Office%20Systems')";
+const CLE_API      = BASE + "/CLE";
+const CUSTOMER_API = BASE + "/CustomerApi";
+
+const TODAY        = new Date().toISOString().slice(0,10);
+const CURRENT_YEAR = new Date().getFullYear();
+
+let custMasterMap = {};
+let allCLE        = [];
+let filteredCLE   = [];
+let clePage       = 1;
+const PAGE_SIZE   = 100;
+let newCustList    = [];
+let repeatCustList = [];
+let modalRows      = [];
+let overdueAll     = [];
+let overduePage    = 1;
+const OVERDUE_PAGE_SIZE = 100;
+
+// ── Clock ──────────────────────────────────────────────────────
+function updateClock(){
+    const n=new Date();
+    document.getElementById("clockTime").innerText=String(n.getHours()).padStart(2,"0")+":"+String(n.getMinutes()).padStart(2,"0")+":"+String(n.getSeconds()).padStart(2,"0");
+    document.getElementById("clockDate").innerText=n.toLocaleDateString("en-IN",{weekday:"short",day:"2-digit",month:"short",year:"numeric"});
+}
+setInterval(updateClock,1000); updateClock();
+
+// ── Formatters ─────────────────────────────────────────────────
+function fmt(n){ return Math.round(n||0).toString().replace(/\B(?=(\d{3})+(?!\d))/g,","); }
+function fCr(n){
+    const neg=n<0; n=Math.abs(n||0);
+    let s;
+    if(n>=1e7) s="₹"+(n/1e7).toFixed(2)+" Cr";
+    else if(n>=1e5) s="₹"+(n/1e5).toFixed(2)+" L";
+    else if(n>=1e3) s="₹"+(n/1e3).toFixed(1)+"K";
+    else s="₹"+Math.round(n);
+    return neg?"-"+s:s;
+}
+function fL(n){ return (Math.abs(n||0)/1e5).toFixed(2); }
+function daysBetween(d1,d2){ return Math.floor((d2-d1)/86400000); }
+function setProgress(p){ document.getElementById("progressFill").style.width=Math.min(p,100)+"%"; }
+function setStatus(msg,ok,err){
+    document.getElementById("statusTxt").innerText=msg;
+    if(ok)  document.getElementById("dot").className="dot ok";
+    if(err) document.getElementById("dot").className="dot err";
+}
+
+// ── Fetch all pages ─────────────────────────────────────────────
+async function fetchAllPages(url,label,p1,p2){
+    setStatus("⏳ Loading "+label+"…");
+    let all=[],next=url,page=1;
+    while(next){
+        setStatus("⏳ "+label+" · page "+page+" ("+fmt(all.length)+" rows)…");
+        setProgress(p1+Math.min(page*3,p2-p1));
+        const r=await fetch(next,{headers:{"Authorization":"Basic "+encoded}});
+        if(!r.ok){const t=await r.text();throw new Error(label+" → HTTP "+r.status+" → "+t.slice(0,200));}
+        const j=await r.json();
+        all=all.concat(j.value||[]);
+        next=j["@odata.nextLink"]||null;
+        page++;
+    }
+    setProgress(p2);
+    return all;
+}
+
+function resolveName(cno){ return (custMasterMap[cno]||{}).name||cno; }
+
+// ── Populate filter dropdowns ───────────────────────────────────
+function populateFilters(data){
+    const locs  =[...new Set(data.map(e=>e.Location_Code).filter(Boolean))].sort();
+    const groups=[...new Set(data.map(e=>e.Customer_Posting_Group).filter(Boolean))].sort();
+    const ls=document.getElementById("fLoc"); const gs=document.getElementById("fGroup");
+    ls.innerHTML='<option value="">All Locations</option>';
+    gs.innerHTML='<option value="">All Groups</option>';
+    locs.forEach(l=>ls.innerHTML+=`<option value="${l}">${l}</option>`);
+    groups.forEach(g=>gs.innerHTML+=`<option value="${g}">${g}</option>`);
+    document.getElementById("fTo").value=TODAY;
+}
+
+// ════════════════════════════════════════════════════════════════
+// ✅ FIXED: buildNewRepeatLists
+//    New Customer    = exactly 1 invoice EVER across all CLE history
+//    Repeat Customer = 2 or more invoices EVER across all CLE history
+// ════════════════════════════════════════════════════════════════
+function buildNewRepeatLists(){
+    const custData={};
+    allCLE.forEach(e=>{
+        const cno=(e.CustomerNo||"Unknown");
+        const dtype=(e.DocumentType||"").trim();
+        const postDt=e.PostingDate?new Date(e.PostingDate):null;
+        const sales=Number(e.Sales_LCY||0);
+        const profit=Number(e.Profit_LCY||0);
+        const rem=e.Open===true?Number(e.Remaining_Amt_LCY||0):0;
+        if(!custData[cno]) custData[cno]={
+            no:cno,name:resolveName(cno),
+            invoiceCount:0,         // ← count of Invoice-type entries
+            years:new Set(),dates:[],
+            sales:0,profit:0,outstanding:0,
+            postingGroup:(custMasterMap[cno]||{}).postingGroup||e.Customer_Posting_Group||"",
+            locationCode:e.Location_Code||""
+        };
+        custData[cno].sales+=sales;
+        custData[cno].profit+=profit;
+        custData[cno].outstanding+=rem;
+        if(dtype==="Invoice"&&postDt){
+            custData[cno].invoiceCount++;   // ← increment per invoice
+            custData[cno].years.add(postDt.getFullYear());
+            custData[cno].dates.push(postDt);
+        }
+    });
+
+    newCustList=[]; repeatCustList=[];
+    Object.values(custData).forEach(c=>{
+        if(c.invoiceCount===0) return;  // skip customers with zero invoices
+        const sortedDates=c.dates.sort((a,b)=>a-b);
+        const row={
+            ...c,
+            allYears:[...c.years].sort(),
+            firstInvoice:sortedDates[0]?sortedDates[0].toISOString().slice(0,10):"—",
+            lastInvoice:sortedDates[sortedDates.length-1]?sortedDates[sortedDates.length-1].toISOString().slice(0,10):"—",
+            yearsStr:[...c.years].sort().join(", ")
+        };
+        if(c.invoiceCount===1) newCustList.push(row);   // ← exactly 1 invoice ever
+        if(c.invoiceCount>=2)  repeatCustList.push(row); // ← 2+ invoices ever
+    });
+    newCustList.sort((a,b)=>b.sales-a.sales);
+    repeatCustList.sort((a,b)=>b.sales-a.sales);
+}
+
+// ══════════════════════════════════════
+// MODAL
+// ══════════════════════════════════════
+function openCustomerModal(type){
+    const isNew=type==="new";
+    modalRows=isNew?newCustList:repeatCustList;
+
+    document.getElementById("modalTitle").innerText=isNew?"New Customers (Single Invoice)":"Repeat Customers (2+ Invoices)";
+    const badge=document.getElementById("modalBadge");
+    // ✅ CHANGED badge labels
+    badge.textContent=isNew?"🆕 1 Invoice Ever":"🔄 Repeat (2+ Invoices)";
+    badge.className=isNew?"badge-new":"badge-repeat";
+
+    // ✅ CHANGED modal definition text
+    document.getElementById("modalDef").innerHTML=isNew
+        ?`<strong>Definition:</strong> Customers who have been invoiced <strong>exactly once</strong> across the entire CLE history. These are true one-time buyers with only a single Invoice entry. Source: Full CLE (all years loaded) · No date or UI filter applied.`
+        :`<strong>Definition:</strong> Customers who have <strong>2 or more Invoice entries</strong> in the CLE across any years. These are repeat buyers. Source: Full CLE (all years loaded) · No date or UI filter applied.`;
+
+    const ts=modalRows.reduce((s,c)=>s+c.sales,0);
+    const tp=modalRows.reduce((s,c)=>s+c.profit,0);
+    const ta=modalRows.reduce((s,c)=>s+c.outstanding,0);
+    document.getElementById("modalKpiRow").innerHTML=`
+        <div class="modal-kpi"><div class="mk-label">Customers</div><div class="mk-val" style="color:var(--blue)">${fmt(modalRows.length)}</div></div>
+        <div class="modal-kpi"><div class="mk-label">Total Sales</div><div class="mk-val" style="color:var(--green)">${fCr(ts)}</div></div>
+        <div class="modal-kpi"><div class="mk-label">Total Profit</div><div class="mk-val" style="color:var(--teal)">${fCr(tp)}</div></div>
+        <div class="modal-kpi"><div class="mk-label">Total Outstanding</div><div class="mk-val" style="color:var(--amber)">${fCr(ta)}</div></div>
+    `;
+
+    document.getElementById("modalSearch").value="";
+    renderModalTable(modalRows);
+    document.getElementById("custModal").classList.add("open");
+    document.body.style.overflow="hidden";
+}
+
+function closeModal(){
+    document.getElementById("custModal").classList.remove("open");
+    document.body.style.overflow="";
+}
+document.getElementById("custModal").addEventListener("click",function(e){ if(e.target===this) closeModal(); });
+document.addEventListener("keydown",e=>{ if(e.key==="Escape") closeModal(); });
+
+function filterModalTable(){
+    const q=document.getElementById("modalSearch").value.trim().toLowerCase();
+    renderModalTable(q?modalRows.filter(c=>c.name.toLowerCase().includes(q)||c.no.toLowerCase().includes(q)):modalRows);
+}
+
+// ✅ Added "Invoice Count" column to modal table
+function renderModalTable(rows){
+    const m=r=>r.sales>0?(r.profit/r.sales*100).toFixed(1):"0.0";
+    document.getElementById("modalBody").innerHTML=rows.length
+        ?rows.map((c,i)=>`<tr>
+            <td class="rank">${i+1}</td>
+            <td class="mono">${c.no}</td>
+            <td style="font-size:11px">${c.name}</td>
+            <td style="font-size:10px;color:var(--text-muted)">${c.postingGroup||"—"}</td>
+            <td style="font-size:10px;color:var(--text-muted)">${c.locationCode||"—"}</td>
+            <td class="num" style="color:var(--cyan)">${fCr(c.sales)}</td>
+            <td class="num green-text">${fCr(c.profit)}</td>
+            <td class="num" style="color:${+m(c)>=20?"var(--green)":+m(c)>=10?"var(--amber)":"var(--orange)"}">${m(c)}%</td>
+            <td class="num" style="color:var(--amber)">${fCr(c.outstanding)}</td>
+            <td class="num" style="color:var(--cyan);font-weight:700">${c.invoiceCount}</td>
+            <td style="font-size:10px;color:var(--text-secondary)">${c.yearsStr}</td>
+            <td style="font-size:10px;color:var(--text-muted)">${c.firstInvoice}</td>
+            <td style="font-size:10px;color:var(--text-muted)">${c.lastInvoice}</td>
+        </tr>`).join("")
+        :`<tr><td colspan="13" style="padding:20px;text-align:center;color:var(--text-muted)">No customers found</td></tr>`;
+    document.getElementById("modalCountLbl").innerText=fmt(rows.length)+" customer"+(rows.length!==1?"s":"")+" shown";
+}
+
+// ── Ageing toggle ───────────────────────────────────────────────
+function toggleAgeBucket(key){
+    const sk=key.replace(/[^a-z0-9]/gi,"");
+    document.querySelectorAll(".age-detail").forEach(d=>{if(d.id!=="age-detail-"+sk)d.classList.remove("show");});
+    document.querySelectorAll(".age-row").forEach(r=>{if(r.dataset.bucket!==key)r.classList.remove("active");});
+    document.getElementById("age-detail-"+sk).classList.toggle("show");
+    document.querySelector(`.age-row[data-bucket="${key}"]`).classList.toggle("active");
+}
+
+// ── Charts ──────────────────────────────────────────────────────
+let CH={};
+function dc(id){if(CH[id]){CH[id].destroy();delete CH[id];}}
+const COLORS=["#1e90ff","#00c875","#ff8c00","#ff3d5a","#00d4e8","#ffbf00","#9b59b6","#e040fb","#7ec850","#5c6bc0","#00b4a2","#ff6b6b","#ffd93d","#6bcb77","#4d96ff"];
+
+// ── Apply filters ───────────────────────────────────────────────
+function applyFilters(){
+    const fc=document.getElementById("fCust").value.trim().toLowerCase();
+    const fd=document.getElementById("fDocType").value;
+    const fo=document.getElementById("fOpen").value;
+    const fl=document.getElementById("fLoc").value;
+    const fg=document.getElementById("fGroup").value;
+    const ff=document.getElementById("fFrom").value;
+    const ft=document.getElementById("fTo").value;
+    let f=allCLE;
+    if(fc) f=f.filter(e=>(e.CustomerNo||"").toLowerCase().includes(fc)||resolveName(e.CustomerNo).toLowerCase().includes(fc));
+    if(fd==="__BLANK__") f=f.filter(e=>!(e.DocumentType||"").trim());
+    else if(fd) f=f.filter(e=>(e.DocumentType||"").trim()===fd);
+    if(fo==="true")  f=f.filter(e=>e.Open===true);
+    if(fo==="false") f=f.filter(e=>e.Open===false);
+    if(fl) f=f.filter(e=>e.Location_Code===fl);
+    if(fg) f=f.filter(e=>e.Customer_Posting_Group===fg);
+    if(ff) f=f.filter(e=>e.PostingDate>=ff);
+    if(ft) f=f.filter(e=>e.PostingDate<=ft);
+    filteredCLE=f;
+    const parts=[];
+    if(fc) parts.push("Customer: "+fc);
+    if(fd) parts.push("DocType: "+fd);
+    if(fo) parts.push("Open: "+fo);
+    if(fl) parts.push("Loc: "+fl);
+    if(fg) parts.push("Group: "+fg);
+    if(ff) parts.push("From: "+ff);
+    if(ft) parts.push("To: "+ft);
+    document.getElementById("filterInfo").innerText=
+        "Showing "+fmt(f.length)+" of "+fmt(allCLE.length)+" records"+
+        (parts.length?" | Filters: "+parts.join(" · "):" | No filters active");
+    renderDashboard(f);
+    renderCLETable(1);
+}
+
+function resetFilters(){
+    ["fCust","fDocType","fOpen","fLoc","fGroup","fFrom"].forEach(id=>document.getElementById(id).value="");
+    document.getElementById("fTo").value=TODAY;
+    applyFilters();
+}
+
+// ── Main render ─────────────────────────────────────────────────
+function renderDashboard(data){
+    const today=new Date(); today.setHours(0,0,0,0);
+    let totalSales=0,totalProfit=0,totalOutstanding=0,totalOverdue=0,totalCredit=0;
+    let openCount=0,openDaysSum=0,openDaysCount=0;
+    const custMap={},locMap={},monthMap={};
+
+    data.forEach(e=>{
+        const cno=e.CustomerNo||"Unknown";
+        const credit=Number(e.Credit_Amount_LCY||0);
+        const rem=Number(e.Remaining_Amt_LCY||0);
+        const sales=Number(e.Sales_LCY||0);
+        const profit=Number(e.Profit_LCY||0);
+        const loc=e.Location_Code||"—";
+        const mo=(e.PostingDate||"").slice(0,7);
+        const postDt=e.PostingDate?new Date(e.PostingDate):null;
+        const dueDt=e.DueDate&&e.DueDate!=="0001-01-01"?new Date(e.DueDate):null;
+
+        totalCredit+=credit; totalSales+=sales; totalProfit+=profit;
+        if(!custMap[cno]) custMap[cno]={no:cno,name:resolveName(cno),sales:0,profit:0,outstanding:0,entries:0,maxDays:0,loc:loc};
+        custMap[cno].sales+=sales; custMap[cno].profit+=profit; custMap[cno].entries++;
+        if(mo){if(!monthMap[mo])monthMap[mo]=0;monthMap[mo]+=credit;}
+
+        if(e.Open===true){
+            openCount++; totalOutstanding+=rem;
+            custMap[cno].outstanding+=rem;
+            if(!locMap[loc])locMap[loc]=0; locMap[loc]+=rem;
+            if(dueDt&&dueDt<today) totalOverdue+=rem;
+            if(postDt){
+                openDaysSum+=daysBetween(postDt,today); openDaysCount++;
+                const days=dueDt?daysBetween(dueDt,today):-1;
+                if(days>custMap[cno].maxDays) custMap[cno].maxDays=days;
+            }
+        }
+    });
+
+    const avgDays=openDaysCount>0?Math.round(openDaysSum/openDaysCount):0;
+    const totalCustomers=Object.keys(custMasterMap).length||Object.keys(custMap).length;
+
+    document.getElementById("kpiCustomers").innerText  =fmt(totalCustomers);
+    document.getElementById("kpiNewCust").innerText    =fmt(newCustList.length);
+    document.getElementById("kpiRepeatCust").innerText =fmt(repeatCustList.length);
+    document.getElementById("kpiSales").innerText      =fCr(totalSales);
+    document.getElementById("kpiProfit").innerText     =fCr(totalProfit);
+    document.getElementById("kpiOutstanding").innerText=fCr(totalOutstanding);
+    document.getElementById("kpiOverdue").innerText    =fCr(Math.abs(totalOverdue));
+    document.getElementById("kpiCredit").innerText     =fCr(totalCredit);
+    document.getElementById("kpiOpen").innerText       =fmt(openCount);
+
+    // Charts
+    const months=Object.keys(monthMap).sort();
+    dc("cMonthly");
+    CH.cMonthly=new Chart(document.getElementById("cMonthly"),{type:"bar",
+        data:{labels:months.map(m=>{const[y,mo]=m.split("-");return new Date(+y,+mo-1).toLocaleString("default",{month:"short",year:"2-digit"});}),
+              datasets:[{data:months.map(m=>+fL(monthMap[m]||0)),backgroundColor:"rgba(0,200,117,0.65)",hoverBackgroundColor:"#00c875",borderRadius:4}]},
+        options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+            scales:{x:{ticks:{color:"#3a6080",font:{size:9},maxRotation:45},grid:{color:"rgba(21,42,62,0.5)"}},
+                    y:{ticks:{color:"#3a6080",font:{size:9},callback:v=>"₹"+v+"L"},grid:{color:"rgba(21,42,62,0.5)"}}}}});
+
+    const topAR=Object.values(custMap).filter(c=>c.outstanding>0).sort((a,b)=>b.outstanding-a.outstanding).slice(0,10);
+    dc("cTopAR");
+    CH.cTopAR=new Chart(document.getElementById("cTopAR"),{type:"bar",
+        data:{labels:topAR.map(c=>c.name.slice(0,22)),
+              datasets:[{data:topAR.map(c=>Math.round(c.outstanding/1000)),backgroundColor:topAR.map((_,i)=>COLORS[i%COLORS.length]+"bb"),borderRadius:4}]},
+        options:{indexAxis:"y",responsive:true,maintainAspectRatio:false,
+            plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>"₹"+fmt(ctx.raw)+"K"}}},
+            scales:{x:{ticks:{color:"#3a6080",font:{size:9},callback:v=>"₹"+fmt(v)+"K"},grid:{color:"rgba(21,42,62,0.5)"}},
+                    y:{ticks:{color:"#3a6080",font:{size:9}},grid:{display:false}}}}});
+
+    const topSales=Object.values(custMap).filter(c=>c.sales>0).sort((a,b)=>b.sales-a.sales).slice(0,10);
+    dc("cTopSales");
+    CH.cTopSales=new Chart(document.getElementById("cTopSales"),{type:"bar",
+        data:{labels:topSales.map(c=>c.name.slice(0,22)),
+              datasets:[{data:topSales.map(c=>Math.round(c.sales/1000)),backgroundColor:"rgba(30,144,255,0.65)",hoverBackgroundColor:"#1e90ff",borderRadius:4}]},
+        options:{indexAxis:"y",responsive:true,maintainAspectRatio:false,
+            plugins:{legend:{display:false},tooltip:{callbacks:{label:ctx=>"₹"+fmt(ctx.raw)+"K"}}},
+            scales:{x:{ticks:{color:"#3a6080",font:{size:9},callback:v=>"₹"+fmt(v)+"K"},grid:{color:"rgba(21,42,62,0.5)"}},
+                    y:{ticks:{color:"#3a6080",font:{size:9}},grid:{display:false}}}}});
+
+    const topLocs=Object.entries(locMap).sort((a,b)=>b[1]-a[1]).slice(0,10);
+    dc("cLocAR");
+    CH.cLocAR=new Chart(document.getElementById("cLocAR"),{type:"bar",
+        data:{labels:topLocs.map(([l])=>l||"—"),
+              datasets:[{data:topLocs.map(([,v])=>Math.round(Math.abs(v))),backgroundColor:"rgba(0,212,232,0.65)",hoverBackgroundColor:"#00d4e8",borderRadius:4}]},
+        options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false},
+            tooltip:{callbacks:{label:ctx=>fCr(ctx.raw)}}},
+            scales:{
+                x:{ticks:{color:"#3a6080",font:{size:9},maxRotation:45},grid:{display:false}},
+                y:{type:"logarithmic",ticks:{color:"#3a6080",font:{size:9},callback:v=>{
+                    if(v>=1e7) return "₹"+(v/1e7).toFixed(1)+"Cr";
+                    if(v>=1e5) return "₹"+(v/1e5).toFixed(0)+"L";
+                    if(v>=1e3) return "₹"+(v/1e3).toFixed(0)+"K";
+                    return "₹"+v;
+                }},grid:{color:"rgba(21,42,62,0.5)"}}}}});
+
+    // Ageing
+    const AB={"Not Yet Due":{color:"#00c875",items:[]},"1–30 Days":{color:"#ffbf00",items:[]},"31–60 Days":{color:"#ff8c00",items:[]},"61–90 Days":{color:"#ff5e29",items:[]},"90+ Days":{color:"#ff3d5a",items:[]}};
+    const cam={};
+    data.filter(e=>e.Open===true).forEach(e=>{
+        const cno=e.CustomerNo||"Unknown";
+        const rem=Number(e.Remaining_Amt_LCY||0);
+        const dueDt=e.DueDate&&e.DueDate!=="0001-01-01"?new Date(e.DueDate):null;
+        const days=dueDt?daysBetween(dueDt,today):-1;
+        const loc=e.Location_Code||"—";
+        if(!cam[cno]) cam[cno]={no:cno,name:resolveName(cno),outstanding:0,days:days,loc:loc};
+        cam[cno].outstanding+=rem;
+        if(days>cam[cno].days) cam[cno].days=days;
+    });
+    Object.values(cam).forEach(c=>{
+        const obj={...c,val:Math.abs(c.outstanding)};
+        if(c.days<0)        AB["Not Yet Due"].items.push(obj);
+        else if(c.days<=30) AB["1–30 Days"].items.push(obj);
+        else if(c.days<=60) AB["31–60 Days"].items.push(obj);
+        else if(c.days<=90) AB["61–90 Days"].items.push(obj);
+        else                AB["90+ Days"].items.push(obj);
+    });
+    Object.values(AB).forEach(b=>{b.items.sort((a,c)=>c.val-a.val);b.total=b.items.reduce((s,i)=>s+i.val,0);});
+    const ageTotal=Math.max(1,Object.values(AB).reduce((s,b)=>s+b.total,0));
+    const ageDiv=document.getElementById("ageDiv"); ageDiv.innerHTML="";
+    Object.entries(AB).forEach(([key,b])=>{
+        const pct=Math.round(b.total/ageTotal*100);
+        const sk=key.replace(/[^a-z0-9]/gi,"");
+        ageDiv.innerHTML+=`
+        <div class="age-row" data-bucket="${key}" onclick="toggleAgeBucket('${key}')">
+            <div class="age-lbl">${key}</div>
+            <div class="age-bg"><div class="age-fill" style="width:${pct}%;background:${b.color}"></div></div>
+            <div class="age-pct" style="color:${b.color}">${pct}%</div>
+            <div class="age-val">${fCr(b.total)}</div>
+            <div class="age-cnt">${b.items.length} cust.</div>
+            <div class="age-arrow">▼</div>
+        </div>
+        <div class="age-detail" id="age-detail-${sk}">
+            <div class="age-detail-header" style="background:${b.color}18;border-bottom:2px solid ${b.color};color:${b.color}">${key} — ${b.items.length} customers — ${fCr(b.total)}</div>
+            <div style="overflow-x:auto;max-height:240px;overflow-y:auto">
+            <table><thead><tr><th>#</th><th>Customer No</th><th>Customer Name</th><th>Location</th><th class="num">Max Days</th><th class="num">Outstanding</th></tr></thead>
+            <tbody>${b.items.slice(0,50).map((c,i)=>`<tr>
+                <td class="rank">${i+1}</td><td class="mono">${c.no}</td>
+                <td style="font-size:11px">${c.name}</td>
+                <td style="font-size:11px;color:var(--text-muted)">${c.loc}</td>
+                <td class="num ${c.days>60?"red-text":c.days>30?"orange-text":c.days<0?"green-text":""}">${c.days<0?"Not Due":c.days+"d"}</td>
+                <td class="num"><strong style="color:var(--amber)">${fCr(c.val)}</strong></td>
+            </tr>`).join("")}
+            ${b.items.length>50?`<tr><td colspan="6" style="padding:8px;text-align:center;color:var(--text-muted);font-size:10px">Top 50 of ${b.items.length}</td></tr>`:""}
+            </tbody></table></div>
+        </div>`;
+    });
+
+    // Top 20 Profit
+    const tp=Object.values(custMap).sort((a,b)=>b.profit-a.profit).slice(0,20);
+    document.getElementById("topProfitBody").innerHTML=tp.length?tp.map((c,i)=>{
+        const mg=c.sales>0?(c.profit/c.sales*100).toFixed(1):"0.0";
+        return `<tr><td class="rank">${i+1}</td><td class="mono">${c.no}</td><td style="font-size:11px">${c.name}</td>
+            <td class="num" style="color:var(--cyan)">${fCr(c.sales)}</td>
+            <td class="num green-text">${fCr(c.profit)}</td>
+            <td class="num" style="color:${+mg>=20?"var(--green)":+mg>=10?"var(--amber)":"var(--orange)"}">${mg}%</td></tr>`;
+    }).join(""):`<tr><td colspan="6" style="padding:20px;text-align:center;color:var(--text-muted)">No data</td></tr>`;
+
+    // Top 20 Remaining
+    const tr2=Object.values(custMap).filter(c=>c.outstanding>0).sort((a,b)=>b.outstanding-a.outstanding).slice(0,20);
+    document.getElementById("topRemBody").innerHTML=tr2.length?tr2.map((c,i)=>
+        `<tr><td class="rank">${i+1}</td><td class="mono">${c.no}</td><td style="font-size:11px">${c.name}</td>
+        <td class="num ${c.maxDays>60?"red-text":c.maxDays>30?"orange-text":""}">${c.maxDays>0?c.maxDays+"d":"—"}</td>
+        <td class="num"><strong style="color:var(--amber)">${fCr(c.outstanding)}</strong></td></tr>`
+    ).join(""):`<tr><td colspan="5" style="padding:20px;text-align:center;color:var(--text-muted)">No data</td></tr>`;
+
+    // Overdue — store globally and render paginated
+    overdueAll=Object.values(cam).filter(c=>c.days>0&&c.outstanding!==0).sort((a,b)=>Math.abs(b.outstanding)-Math.abs(a.outstanding));
+    renderOverdueTable(1);
+}
+
+// ── Overdue Table (paginated) ────────────────────────────────────
+function renderOverdueTable(page){
+    overduePage=page;
+    const data=overdueAll, total=data.length;
+    const totalPages=Math.max(1,Math.ceil(total/OVERDUE_PAGE_SIZE));
+    const start=(page-1)*OVERDUE_PAGE_SIZE, end=Math.min(start+OVERDUE_PAGE_SIZE,total);
+    const rows=data.slice(start,end);
+    document.getElementById("overdueInfo").innerText=
+        "Open=true · DueDate < Today · "+fmt(total)+" entries · sorted by outstanding descending · UI filters applied · "+OVERDUE_PAGE_SIZE+" per page";
+    document.getElementById("overdueBody").innerHTML=rows.length
+        ?rows.map((c,i)=>`<tr>
+            <td class="rank">${start+i+1}</td>
+            <td class="mono">${c.no}</td>
+            <td style="font-size:11px">${c.name}</td>
+            <td style="font-size:11px;color:var(--text-muted)">${c.loc}</td>
+            <td class="num red-text">${c.days}d</td>
+            <td class="num"><strong style="color:var(--red)">${fCr(Math.abs(c.outstanding))}</strong></td>
+        </tr>`).join("")
+        :`<tr><td colspan="6" style="padding:14px;text-align:center;color:var(--text-muted)">No overdue entries</td></tr>`;
+
+    const pg=document.getElementById("overduePagination"); pg.innerHTML="";
+    if(totalPages<=1){ document.getElementById("overduePgInfo").innerText=""; return; }
+    const addBtn=(label,p,active,disabled)=>{
+        const b=document.createElement("button");
+        b.className="pg-btn"+(active?" active":"")+(disabled?" disabled":"");
+        b.innerText=label;
+        if(!disabled&&!active) b.onclick=()=>renderOverdueTable(p);
+        pg.appendChild(b);
+    };
+    addBtn("‹",page-1,false,page===1);
+    addBtn("1",1,page===1,false);
+    if(page>4) pg.innerHTML+='<span style="color:var(--text-muted);padding:0 4px">…</span>';
+    for(let i=Math.max(2,page-2);i<=Math.min(totalPages-1,page+2);i++) addBtn(i,i,i===page,false);
+    if(page<totalPages-3) pg.innerHTML+='<span style="color:var(--text-muted);padding:0 4px">…</span>';
+    if(totalPages>1) addBtn(totalPages,totalPages,page===totalPages,false);
+    addBtn("›",page+1,false,page===totalPages);
+    document.getElementById("overduePgInfo").innerText=
+        "Showing "+fmt(start+1)+"–"+fmt(end)+" of "+fmt(total)+" entries · Page "+page+" of "+totalPages;
+}
+
+// ── CLE Table ───────────────────────────────────────────────────
+function renderCLETable(page){
+    clePage=page;
+    const data=filteredCLE,total=data.length;
+    const totalPages=Math.max(1,Math.ceil(total/PAGE_SIZE));
+    const start=(page-1)*PAGE_SIZE,end=Math.min(start+PAGE_SIZE,total);
+    const rows=data.slice(start,end);
+    document.getElementById("cleTableInfo").innerText="CLE API · "+fmt(total)+" entries · UI filters applied · "+PAGE_SIZE+" per page";
+    function docTag(dt){const t=(dt||" ").trim()||"Other";const cls=t==="Invoice"?"tag-inv":t==="Payment"?"tag-pay":t==="Credit Memo"?"tag-cm":"tag";return`<span class="${cls}">${t||"—"}</span>`;}
+    document.getElementById("cleBody").innerHTML=rows.length?rows.map((e,i)=>{
+        const a=Number(e.Amount_LCY||0),r=Number(e.Remaining_Amt_LCY||0),s=Number(e.Sales_LCY||0),p=Number(e.Profit_LCY||0);
+        return`<tr>
+            <td class="rank">${start+i+1}</td><td class="mono">${e.EntryNo||""}</td>
+            <td style="font-size:11px">${e.PostingDate||""}</td><td>${docTag(e.DocumentType)}</td>
+            <td class="mono">${e.DocumentNo||""}</td><td class="mono">${e.CustomerNo||""}</td>
+            <td style="font-size:11px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${resolveName(e.CustomerNo)}</td>
+            <td style="font-size:10px;color:var(--text-muted)">${e.Location_Code||"—"}</td>
+            <td class="num ${a<0?"red-text":"green-text"}">${fCr(a)}</td>
+            <td class="num ${r<0?"red-text":r>0?"orange-text":""}">${fCr(r)}</td>
+            <td class="num" style="color:var(--cyan)">${fCr(s)}</td>
+            <td class="num ${p<0?"red-text":"green-text"}">${fCr(p)}</td>
+            <td><span class="${e.Open?"tag-open":"tag-cls"}">${e.Open?"Open":"Closed"}</span></td></tr>`;
+    }).join(""):`<tr><td colspan="13" style="padding:20px;text-align:center;color:var(--text-muted)">No data</td></tr>`;
+
+    const pg=document.getElementById("clePagination"); pg.innerHTML="";
+    const addBtn=(label,p,active,disabled)=>{
+        const b=document.createElement("button");
+        b.className="pg-btn"+(active?" active":"")+(disabled?" disabled":"");
+        b.innerText=label;
+        if(!disabled&&!active) b.onclick=()=>renderCLETable(p);
+        pg.appendChild(b);
+    };
+    addBtn("‹",page-1,false,page===1);
+    addBtn("1",1,page===1,false);
+    if(page>4) pg.innerHTML+='<span style="color:var(--text-muted);padding:0 4px">…</span>';
+    for(let i=Math.max(2,page-2);i<=Math.min(totalPages-1,page+2);i++) addBtn(i,i,i===page,false);
+    if(page<totalPages-3) pg.innerHTML+='<span style="color:var(--text-muted);padding:0 4px">…</span>';
+    if(totalPages>1) addBtn(totalPages,totalPages,page===totalPages,false);
+    addBtn("›",page+1,false,page===totalPages);
+    document.getElementById("clePgInfo").innerText="Showing "+fmt(start+1)+"–"+fmt(end)+" of "+fmt(total)+" entries · Page "+page+" of "+totalPages;
+}
+
+// ── Bootstrap ───────────────────────────────────────────────────
+async function loadDashboard(){
+    try{
+        setProgress(5);
+        document.getElementById("companySubtitle").innerText="FOS24TEST · ODataV4 · CLE + CustomerApi · "+new Date().toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"});
+        const customers=await fetchAllPages(CUSTOMER_API,"Customer Master",5,30);
+        customers.forEach(c=>{custMasterMap[c.No]={name:c.Name,postingGroup:c.Customer_Posting_Group,locationCode:c.Location_Code};});
+        allCLE=await fetchAllPages(CLE_API,"Customer Ledger Entries",30,90);
+        buildNewRepeatLists();
+        setStatus("✅ Connected · Customers: "+fmt(customers.length)+" · CLE rows: "+fmt(allCLE.length)+" · Synced: "+new Date().toLocaleTimeString("en-IN"),true);
+        populateFilters(allCLE);
+        filteredCLE=allCLE;
+        applyFilters();
+        setProgress(100);
+    }catch(err){
+        console.error(err);
+        document.getElementById("dot").className="dot err";
+        document.getElementById("statusTxt").innerText="❌ Error: "+err.message;
+        document.getElementById("errorMsg").innerText="❌ "+err.message;
+        setProgress(100);
+    }
+}
+loadDashboard();
+</script>
+</body>
+</html>
